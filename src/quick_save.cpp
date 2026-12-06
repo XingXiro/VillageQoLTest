@@ -25,8 +25,7 @@
 // .systemsave bookkeeping the AutoSave process does on success is undone for
 // the quick slot.
 //
-// The hotkey first opens the game's own Yes/No popup with a red warning that
-// the quick save is deleted once loaded. The save only starts after Yes, once
+// The hotkey first opens the game's own Yes/No popup. The save only starts after Yes, once
 // the player has control again. A quick save is a suspend save: once it is
 // written and the field has control back, every sound player fades out and
 // the game returns to the title through the engine's own title routine.
@@ -35,8 +34,8 @@
 // save list index, and the row carries the quick save's index, so the engine
 // loads it natively. The carousel opens on that row, and a group card whose
 // group has a quick save loads it too, with the card's mode label marked.
-// Once any load of a quick slot succeeded and the player is back in control,
-// the game's AutoDelete removes the slot.
+// A loaded quick slot is kept (modified build): it stays loadable until the
+// next quick save overwrites it.
 //
 // A quick load resumes where the save was made: the bed wake-up script the
 // engine runs after every normal load is replaced by what it ends with, time
@@ -806,8 +805,15 @@ void OpenQuickSavePrompt() {
     if (QuickSaveGroup() < 0) {
         return;
     }
+    // The deletion warning (everything from the first <br>) no longer applies.
+    // Static so the text outlives the call in case the loader keeps the pointer.
+    static std::string promptText;
+    promptText = kQuickSavePrompts[CurrentLanguage()];
+    if (const size_t cut = promptText.find("<br>"); cut != std::string::npos) {
+        promptText.erase(cut);
+    }
     // The loader logs why a popup could not open.
-    if (!host::ShowYesNo(kQuickSavePrompts[CurrentLanguage()], &OnQuickSaveAnswer, nullptr)) {
+    if (!host::ShowYesNo(promptText.c_str(), &OnQuickSaveAnswer, nullptr)) {
         return;
     }
     g_PromptOpen = true;
@@ -1203,9 +1209,8 @@ uint8_t __fastcall Detour_SaveUtilAcknowledge(uint8_t* util) {
         }
         if (IsQuickSlot(loadedSlot)) {
             if (status == retail::kSaveUtilStatusOk) {
-                // Deleted later, once the loaded game is running and idle.
-                g_PendingDeleteSlot = loadedSlot;
-                Log("Quick save loaded, slot " + std::to_string(loadedSlot) + " will be deleted.");
+                // Kept: the quick slot stays on disk so it can be loaded again.
+                Log("Quick save loaded, keeping slot " + std::to_string(loadedSlot) + ".");
             } else {
                 Log("Quick save load failed with status " + std::to_string(status) + ", keeping slot " +
                     std::to_string(loadedSlot) + ".");
